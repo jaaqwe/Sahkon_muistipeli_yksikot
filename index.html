@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muistipeli - kuvaparit</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 20px; font-family: system-ui, sans-serif; background: #edf2ff; color: #172554; text-align: center; }
+  main { max-width: 650px; margin: 0 auto; }
+  h1 { margin: 10px 0; }
+  .stats { display: flex; justify-content: center; gap: 28px; }
+  #newGame { padding: 10px 18px; background: #1d4ed8; color: white; border: 0; border-radius: 8px; cursor: pointer; font: inherit; }
+  #board { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0; }
+  .card { aspect-ratio: 1; min-width: 0; padding: 5px; border: 0; border-radius: 12px; background: #1e40af; color: white; font: 700 clamp(24px, 7vw, 44px) system-ui; cursor: pointer; overflow: hidden; }
+  .card.revealed { background: white; box-shadow: 0 2px 8px #0002; }
+  .card.matched { background: #bbf7d0; cursor: default; }
+  .card img { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .card:focus-visible, #newGame:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+  #status { min-height: 1.5em; font-weight: 700; }
+  #error { color: #a21d1d; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Muistipeli</h1>
+  <p>Löydä toisiinsa kuuluvat kuvaparit.</p>
+  <div class="stats"><p>Yritykset: <strong id="moves">0</strong></p><p>Parit: <strong id="found">0</strong>/8</p></div>
+  <button type="button" id="newGame">Uusi peli</button>
+  <div id="board" aria-label="Muistipelin kortit"></div>
+  <p id="status" role="status" aria-live="polite"></p>
+  <p id="error" role="alert"></p>
+</main>
+<script>
+'use strict';
+// Kuvat ovat index.html-tiedoston vieressä olevassa kuvat-kansiossa.
+// Älä lisää polun alkuun /-merkkiä: suhteellinen polku toimii myös GitHub Pagesissa.
+const pairs = Array.from({ length: 8 }, (_, i) => {
+  const n = i + 1;
+  return [`kuvat/kuva${n}.jpg`, `kuvat/kuva${n}b.jpg`];
+});
+const board = document.getElementById('board');
+const movesEl = document.getElementById('moves');
+const foundEl = document.getElementById('found');
+const statusEl = document.getElementById('status');
+const errorEl = document.getElementById('error');
+let first = null, busy = false, moves = 0, found = 0, timeoutId = null;
+let gameId = 0;
+function newGame() {
+  gameId++;
+  if (timeoutId !== null) clearTimeout(timeoutId);
+  timeoutId = null; first = null; busy = false; moves = 0; found = 0;
+  movesEl.textContent = '0'; foundEl.textContent = '0';
+  statusEl.textContent = ''; errorEl.textContent = '';
+  board.replaceChildren();
+  const deck = pairs.flatMap((files, pairId) => files.map(src => ({ src, pairId })));
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  const currentGame = gameId;
+  deck.forEach(({ src, pairId }, index) => {
+    const card = document.createElement('button');
+    card.type = 'button'; card.className = 'card'; card.textContent = '?';
+    card.setAttribute('aria-label', `Kortti ${index + 1}, piilossa`);
+    card.addEventListener('click', () => turn(card));
+    card._src = src; card._pairId = pairId; card._index = index + 1;
+    card._game = currentGame;
+    board.appendChild(card);
+  });
+}
+function show(card) {
+  card.classList.add('revealed');
+  const img = document.createElement('img');
+  img.alt = `Kuva ${card._index}`;
+  img.onerror = () => {
+    if (card._game !== gameId || !img.isConnected) return;
+    errorEl.textContent = `Kuvaa ei löytynyt: ${card._src}. Tarkista kuvat-kansio ja tiedostonimi.`;
+    img.replaceWith(document.createTextNode('Kuva puuttuu'));
+    card.style.fontSize = '13px';
+  };
+  img.src = card._src;
+  card.replaceChildren(img);
+  card.setAttribute('aria-label', `Kortti ${card._index}, avattu`);
+}
+function hide(card) {
+  card.classList.remove('revealed');
+  card.replaceChildren(document.createTextNode('?'));
+  card.style.fontSize = '';
+  card.setAttribute('aria-label', `Kortti ${card._index}, piilossa`);
+}
+function turn(card) {
+  if (busy || card.disabled || card === first || card.classList.contains('revealed')) return;
+  show(card);
+  if (first === null) { first = card; return; }
+  const previous = first;
+  first = null;
+  moves++; movesEl.textContent = String(moves);
+  if (previous._pairId === card._pairId) {
+    previous.classList.add('matched'); card.classList.add('matched');
+    previous.disabled = true; card.disabled = true;
+    found++; foundEl.textContent = String(found);
+    if (found === pairs.length) statusEl.textContent = `Hienoa! Löysit kaikki 8 paria ${moves} yrityksellä!`;
+  } else {
+    busy = true;
+    timeoutId = setTimeout(() => {
+      hide(previous); hide(card); busy = false; timeoutId = null;
+    }, 1100);
+  }
+}
+document.getElementById('newGame').addEventListener('click', newGame);
+newGame();
+</script>
+</body>
+</html>
